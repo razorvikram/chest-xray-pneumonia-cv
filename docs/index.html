@@ -110,7 +110,17 @@
   .sub { text-align:center; color:var(--muted); margin-bottom:28px; }
   .grid2 { display:grid; grid-template-columns:1.3fr 1fr; gap:20px; }
   @media (max-width:960px) { .grid2 { grid-template-columns:1fr; } }
+  .demo > *, .grid2 > *, .pipe > *, .checks > * { min-width:0; }
+  .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
+  @media (max-width:600px) {
+    .card { padding:16px; }
+    table { font-size:12.5px; } th, td { padding:9px 6px; } th { font-size:10.5px; letter-spacing:.03em; }
+    .pipe { grid-template-columns:1fr; }
+    .kv { font-size:12.5px; gap:6px 12px; }
+    th:nth-child(2), td:nth-child(2) { display:none; }
+    tr.best td:first-child::after { display:block; width:max-content; margin:4px 0 0; }
+  }
   th, td { text-align:left; padding:11px 10px; border-bottom:1px solid var(--line); }
   th { color:var(--dim); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
   tr.best td { color:#fff; } tr.best td:first-child::after { content:"deployed"; margin-left:8px; padding:1px 7px; border-radius:6px; font-size:10.5px; font-weight:700; color:#042f2e; background:var(--teal); }
@@ -186,7 +196,7 @@
     <div class="grid2">
       <div class="card">
         <div class="label">Model comparison · test set</div>
-        <table><thead><tr><th>Model</th><th>Params</th><th>AUC</th><th>Sensitivity</th><th>Specificity</th></tr></thead><tbody id="models"></tbody></table>
+        <div class="table-scroll"><table><thead><tr><th>Model</th><th>Params</th><th>AUC</th><th>Sens.</th><th>Spec.</th></tr></thead><tbody id="models"></tbody></table></div>
         <div class="explain">Sensitivity and specificity at a screening threshold chosen on <b>validation</b> data to keep sensitivity ≥ 95%:
           missing pneumonia costs more than a second look.</div>
       </div>
