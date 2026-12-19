@@ -6,6 +6,8 @@
 (ONNX Runtime Web, 16 MB, cached after the first visit). There is no server, so it opens instantly and
 images never leave your device.
 
+[![Demo: X-ray analysis with heatmap, probability gauge and ground-truth check](docs/assets/demo.gif)](https://razorvikram.github.io/chest-xray-pneumonia-cv/)
+
 > Research and portfolio project, **not a medical device**. Trained on one public, low-resolution
 > paediatric dataset and not clinically validated. Do not use it for diagnosis.
 
