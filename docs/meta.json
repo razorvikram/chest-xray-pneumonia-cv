@@ -52,5 +52,45 @@
     }
   ],
   "onnx_parity_max_abs_diff": 1.1533498764038086e-05,
-  "dataset": "PneumoniaMNIST (MedMNIST v2, CC BY 4.0), 624 test images"
+  "dataset": "PneumoniaMNIST (MedMNIST v2, CC BY 4.0), 624 test images",
+  "confusion_at_screening": {
+    "tn": 215,
+    "fp": 19,
+    "fn": 2,
+    "tp": 388
+  },
+  "ece_before": 0.0465,
+  "ece_after": 0.0156,
+  "models": [
+    {
+      "model": "efficientnet_b0",
+      "pretrained": true,
+      "params": 4009534,
+      "auc": 0.9969,
+      "sensitivity": 0.9948717948717949,
+      "specificity": 0.9188034188034188,
+      "ece": 0.0156,
+      "minutes": 5.2
+    },
+    {
+      "model": "resnet18",
+      "pretrained": true,
+      "params": 11171266,
+      "auc": 0.9917,
+      "sensitivity": 0.982051282051282,
+      "specificity": 0.9487179487179487,
+      "ece": 0.0244,
+      "minutes": 3.5
+    },
+    {
+      "model": "small_cnn",
+      "pretrained": false,
+      "params": 2355298,
+      "auc": 0.9868,
+      "sensitivity": 0.9897435897435898,
+      "specificity": 0.8974358974358975,
+      "ece": 0.0873,
+      "minutes": 5.4
+    }
+  ]
 }

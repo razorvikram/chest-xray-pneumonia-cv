@@ -3,171 +3,370 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pneumonia detection on chest X-rays: in-browser demo</title>
+<title>Explainable pneumonia detection · in-browser computer vision</title>
+<meta name="description" content="EfficientNet-B0 pneumonia classifier with class activation maps and calibrated probabilities, running entirely in the browser with ONNX Runtime Web.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-  :root { --ink:#1b2430; --muted:#5b6675; --line:#d9dee5; --accent:#0f766e; --bg:#f6f7f9; --bad:#b42318; --ok:#1a7f37; }
-  * { box-sizing:border-box; }
-  body { margin:0; font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); background:var(--bg); }
-  main { max-width:960px; margin:0 auto; padding:28px 20px 60px; }
-  h1 { font-size:24px; margin:0 0 4px; }
-  .sub { color:var(--muted); margin:0 0 16px; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px; }
-  .warn { background:#fff8e6; border-color:#f0d98a; font-size:14px; }
-  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
-  @media (max-width:720px) { .grid { grid-template-columns:1fr; } }
-  .thumbs { display:flex; gap:8px; flex-wrap:wrap; }
-  .thumbs button { padding:0; border:2px solid transparent; border-radius:6px; background:none; cursor:pointer; }
-  .thumbs button.sel { border-color:var(--accent); }
-  .thumbs img { width:72px; height:72px; display:block; border-radius:4px; }
-  .thumbs small { display:block; font-size:11px; color:var(--muted); text-align:center; }
-  canvas { width:100%; max-width:420px; aspect-ratio:1; border-radius:8px; background:#000; display:block; }
-  .bar { height:14px; background:#e7ebf0; border-radius:7px; overflow:hidden; margin:6px 0 4px; }
-  .bar > div { height:100%; background:var(--accent); width:0; transition:width .3s; }
-  .verdict { font-size:22px; font-weight:700; margin:4px 0; }
-  .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; font-size:14px; color:var(--muted); }
-  .kv b { color:var(--ink); font-weight:600; }
-  label.toggle { font-size:14px; display:inline-flex; gap:6px; align-items:center; margin-top:8px; }
-  a { color:var(--accent); }
-  #status { color:var(--muted); font-size:14px; }
+  :root { --bg:#05090f; --panel:rgba(255,255,255,.04); --panel-2:rgba(255,255,255,.07); --line:rgba(255,255,255,.09);
+    --ink:#e6edf5; --muted:#8a99ad; --dim:#5a6a80; --teal:#2dd4bf; --sky:#38bdf8; --violet:#a78bfa;
+    --ok:#34d399; --bad:#fb7185; --warn:#fbbf24; --radius:18px; }
+  * { box-sizing:border-box; margin:0; }
+  html { scroll-behavior:smooth; }
+  body { font:15px/1.6 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); background:var(--bg); overflow-x:hidden; }
+  body::before { content:""; position:fixed; inset:-10% -10% auto; height:1000px; z-index:-1; pointer-events:none;
+    background: radial-gradient(620px 420px at 12% 18%, rgba(45,212,191,.20), transparent 70%),
+                radial-gradient(540px 400px at 88% 8%, rgba(56,189,248,.16), transparent 70%),
+                radial-gradient(700px 520px at 60% 85%, rgba(167,139,250,.10), transparent 70%); }
+  a { color:var(--teal); text-decoration:none; } a:hover { text-decoration:underline; }
+  .wrap { max-width:1180px; margin:0 auto; padding:0 24px; }
+  nav { display:flex; align-items:center; justify-content:space-between; padding:20px 0; }
+  .brand { display:flex; gap:10px; align-items:center; font-weight:700; }
+  .logo { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; background:linear-gradient(135deg,var(--teal),var(--sky)); box-shadow:0 6px 24px rgba(45,212,191,.35); }
+  .navlinks { display:flex; gap:8px; flex-wrap:wrap; }
+  .btn-ghost { display:inline-flex; gap:8px; align-items:center; padding:8px 14px; border-radius:999px; border:1px solid var(--line); color:var(--ink); background:var(--panel); font-size:14px; font-weight:500; }
+  .btn-ghost:hover { background:var(--panel-2); text-decoration:none; }
+  @media (max-width:700px) { .navlinks .hide-sm { display:none; } }
+
+  .hero { text-align:center; padding:36px 0 20px; }
+  .eyebrow { display:inline-flex; gap:8px; padding:6px 14px; border-radius:999px; font-size:13px; font-weight:500; color:#b5f5ec; background:rgba(45,212,191,.1); border:1px solid rgba(45,212,191,.3); }
+  h1 { font-size:clamp(32px,5vw,56px); line-height:1.08; letter-spacing:-.035em; font-weight:800; margin:18px auto 14px; max-width:880px; }
+  .grad { background:linear-gradient(90deg,#5eead4,#38bdf8,#a78bfa); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lead { color:var(--muted); font-size:18px; max-width:720px; margin:0 auto; }
+  .stats { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:28px; }
+  .stat { padding:12px 18px; border-radius:14px; background:var(--panel); border:1px solid var(--line); min-width:132px; }
+  .stat b { display:block; font-size:22px; letter-spacing:-.02em; } .stat span { color:var(--muted); font-size:12.5px; }
+  @media (max-width:600px) { .stats { display:grid; grid-template-columns:1fr 1fr; } .stat { min-width:0; } .lead { font-size:16px; }
+    .brand span { display:none; } .gauge-row { flex-direction:column; text-align:center; } }
+  #status { display:inline-flex; gap:10px; align-items:center; margin-top:22px; padding:8px 16px; border-radius:999px; font-size:13.5px; color:#bae6fd; background:rgba(56,189,248,.08); border:1px solid rgba(56,189,248,.3); }
+  #status.ok { color:#a7f3d0; background:rgba(52,211,153,.08); border-color:rgba(52,211,153,.3); }
+  #status.bad { color:#fecdd3; background:rgba(251,113,133,.08); border-color:rgba(251,113,133,.3); }
+  .dot { width:8px; height:8px; border-radius:50%; background:currentColor; animation:blink 1s infinite alternate; } #status.ok .dot { animation:none; }
+  @keyframes blink { from { opacity:.3 } }
+
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:22px; backdrop-filter:blur(12px); }
+  .label { font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin-bottom:12px; }
+  .notice { display:flex; gap:12px; align-items:flex-start; margin:30px 0 18px; padding:12px 16px; border-radius:14px; font-size:13.5px; color:#fde68a; background:rgba(251,191,36,.06); border:1px solid rgba(251,191,36,.22); }
+
+  .demo { display:grid; grid-template-columns: 1.15fr 1fr; gap:20px; align-items:start; }
+  @media (max-width:960px) { .demo { grid-template-columns:1fr; } }
+  .viewer { position:relative; border-radius:14px; overflow:hidden; background:#000; aspect-ratio:1; border:1px solid var(--line); }
+  .viewer canvas { width:100%; height:100%; display:block; }
+  .scan { position:absolute; left:0; right:0; height:90px; top:-90px; pointer-events:none; opacity:0;
+    background:linear-gradient(180deg,transparent,rgba(45,212,191,.0) 20%,rgba(45,212,191,.35) 92%,rgba(94,234,212,.9)); }
+  .scan.go { animation:scan .7s ease-in-out; }
+  @keyframes scan { 0% { top:-90px; opacity:1 } 100% { top:100%; opacity:1 } }
+  .corner { position:absolute; width:22px; height:22px; border:2px solid rgba(94,234,212,.7); }
+  .c1 { top:12px; left:12px; border-right:0; border-bottom:0; } .c2 { top:12px; right:12px; border-left:0; border-bottom:0; }
+  .c3 { bottom:12px; left:12px; border-right:0; border-top:0; } .c4 { bottom:12px; right:12px; border-left:0; border-top:0; }
+  .vtag { position:absolute; left:14px; bottom:14px; padding:4px 10px; border-radius:8px; font:500 12px 'JetBrains Mono',monospace; color:#ccfbf1; background:rgba(0,0,0,.55); }
+  .controls { display:flex; align-items:center; gap:14px; margin-top:14px; font-size:13.5px; color:var(--muted); }
+  input[type=range] { flex:1; accent-color:var(--teal); }
+  .legend { height:8px; border-radius:4px; width:120px; background:linear-gradient(90deg,#00008f,#00f,#0ff,#ff0,#f00,#800000); }
+
+  .thumbs { display:grid; grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:10px; }
+  .thumb { position:relative; padding:0; border:2px solid transparent; border-radius:12px; overflow:hidden; cursor:pointer; background:#000; aspect-ratio:1; transition:.15s; }
+  .thumb img { width:100%; height:100%; object-fit:cover; display:block; opacity:.85; transition:.15s; }
+  .thumb:hover img { opacity:1; transform:scale(1.04); }
+  .thumb.sel { border-color:var(--teal); box-shadow:0 0 0 3px rgba(45,212,191,.2); }
+  .thumb span { position:absolute; left:6px; bottom:6px; padding:1px 7px; border-radius:6px; font-size:10.5px; font-weight:600; background:rgba(0,0,0,.65); }
+  .thumb span.n { color:#a7f3d0; } .thumb span.p { color:#fecdd3; } .thumb span.x { color:#fde68a; }
+  .drop { display:grid; place-items:center; text-align:center; aspect-ratio:1; border:1.5px dashed rgba(255,255,255,.2); border-radius:12px; color:var(--muted); font-size:11.5px; cursor:pointer; padding:6px; }
+  .drop.over, .drop:hover { border-color:var(--teal); color:var(--ink); background:rgba(45,212,191,.06); }
+  .drop b { font-size:20px; display:block; color:var(--teal); }
+
+  .result { min-height:420px; position:sticky; top:16px; }
+  @media (max-width:960px) { .result { position:static; } }
+  .gauge-row { display:flex; gap:22px; align-items:center; }
+  .gauge { width:150px; height:150px; flex:none; position:relative; }
+  .gauge svg { transform:rotate(-90deg); }
+  .gauge .val { position:absolute; inset:0; display:grid; place-items:center; text-align:center; }
+  .gauge .val b { font-size:30px; letter-spacing:-.03em; display:block; line-height:1; } .gauge .val small { color:var(--muted); font-size:11.5px; }
+  #arc { transition:stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .3s; }
+  .verdict { font-size:24px; font-weight:800; letter-spacing:-.02em; line-height:1.2; }
+  .truth { display:inline-flex; gap:6px; margin-top:10px; padding:4px 10px; border-radius:999px; font-size:12.5px; font-weight:600; }
+  .truth.ok { color:#a7f3d0; background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.3); }
+  .truth.no { color:#fde68a; background:rgba(251,191,36,.1); border:1px solid rgba(251,191,36,.3); }
+  .truth.na { color:var(--muted); background:var(--panel-2); border:1px solid var(--line); }
+  .tbar { position:relative; height:10px; border-radius:5px; margin:30px 0 8px; background:linear-gradient(90deg,rgba(52,211,153,.5),rgba(251,191,36,.5) 30%,rgba(251,113,133,.6)); }
+  .tmark { position:absolute; top:-6px; bottom:-6px; width:2px; background:#fff; }
+  .tmark::after { content:attr(data-l); position:absolute; top:-20px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--muted); white-space:nowrap; }
+  .tptr { position:absolute; top:50%; width:16px; height:16px; border-radius:50%; background:#fff; border:3px solid var(--bg); box-shadow:0 0 0 2px #fff; transform:translate(-50%,-50%); transition:left .8s cubic-bezier(.2,.8,.2,1); }
+  .tscale { display:flex; justify-content:space-between; font-size:11px; color:var(--dim); }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; font-size:13.5px; margin-top:20px; padding-top:18px; border-top:1px solid var(--line); }
+  .kv span { color:var(--muted); } .kv b { font-weight:600; }
+  .explain { margin-top:16px; font-size:13px; color:var(--muted); line-height:1.55; }
+  .placeholder { min-height:380px; display:grid; place-items:center; text-align:center; color:var(--muted); }
+
+  section.block { margin:70px 0; }
+  .h2 { font-size:30px; letter-spacing:-.025em; text-align:center; margin-bottom:6px; }
+  .sub { text-align:center; color:var(--muted); margin-bottom:28px; }
+  .grid2 { display:grid; grid-template-columns:1.3fr 1fr; gap:20px; }
+  @media (max-width:960px) { .grid2 { grid-template-columns:1fr; } }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:11px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+  tr.best td { color:#fff; } tr.best td:first-child::after { content:"deployed"; margin-left:8px; padding:1px 7px; border-radius:6px; font-size:10.5px; font-weight:700; color:#042f2e; background:var(--teal); }
+  .mbar { display:inline-block; height:6px; border-radius:3px; background:linear-gradient(90deg,var(--teal),var(--sky)); vertical-align:middle; margin-left:8px; }
+  .cm { display:grid; grid-template-columns:auto 1fr 1fr; gap:8px; font-size:13px; align-items:center; }
+  .cm div.c { padding:16px 10px; border-radius:12px; text-align:center; }
+  .cm div.c b { display:block; font-size:24px; letter-spacing:-.02em; }
+  .cm .tn, .cm .tp { background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.25); }
+  .cm .fp { background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.25); } .cm .fn { background:rgba(251,113,133,.1); border:1px solid rgba(251,113,133,.3); }
+  .cm .hd { color:var(--dim); font-size:11.5px; text-align:center; }
+  .fig { border-radius:14px; overflow:hidden; background:#fff; margin-top:20px; } .fig img { width:100%; display:block; }
+  .pipe { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; }
+  @media (max-width:900px) { .pipe { grid-template-columns:1fr 1fr; } }
+  .pipe .card { padding:18px; } .pipe .n { font:500 12px 'JetBrains Mono',monospace; color:var(--teal); }
+  .pipe h4 { font-size:15px; margin:6px 0 4px; } .pipe p { color:var(--muted); font-size:13px; line-height:1.5; }
+  .checks { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:20px; }
+  @media (max-width:800px) { .checks { grid-template-columns:1fr; } }
+  .check { display:flex; gap:12px; padding:16px; border-radius:14px; background:var(--panel); border:1px solid var(--line); font-size:13.5px; color:var(--muted); }
+  .check b { color:var(--ink); display:block; font-size:14.5px; margin-bottom:2px; }
+  .check i { font-style:normal; width:26px; height:26px; flex:none; border-radius:50%; display:grid; place-items:center; color:#042f2e; background:var(--teal); font-weight:800; font-size:14px; }
+  .stack { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:24px; }
+  .pill { padding:4px 10px; border-radius:999px; font-size:12px; color:var(--muted); background:rgba(255,255,255,.05); border:1px solid var(--line); }
+  footer { border-top:1px solid var(--line); padding:26px 0 40px; color:var(--dim); font-size:13px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Pneumonia detection on chest X-rays</h1>
-  <p class="sub">EfficientNet-B0 fine-tuned on PneumoniaMNIST, running <b>entirely in your browser</b> with
-    ONNX Runtime Web: no server, no upload, no waiting. Heatmap = class activation map (where the model sees pneumonia).
-    Code &amp; evaluation: <a href="https://github.com/razorvikram/chest-xray-pneumonia-cv">GitHub</a>.</p>
-
-  <div class="card warn"><b>Research demo, not a medical device.</b> Trained on one public, low-resolution
-    paediatric dataset; it has not been validated clinically and must not be used for diagnosis.</div>
-
-  <div class="card">
-    <b>1. Pick a test-set X-ray</b> <span class="note" style="color:var(--muted);font-size:13px">(held out from training; true label shown) or
-    <label style="color:var(--accent);cursor:pointer;text-decoration:underline">upload your own<input id="file" type="file" accept="image/*" hidden></label></span>
-    <div class="thumbs" id="thumbs" style="margin-top:10px"></div>
-  </div>
-
-  <div class="grid">
-    <div class="card">
-      <canvas id="view" width="448" height="448"></canvas>
-      <label class="toggle"><input type="checkbox" id="showCam" checked> Show heatmap</label>
+<div class="wrap">
+  <nav>
+    <div class="brand"><div class="logo">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#042f2e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v8M12 12l-3 2M12 12l3 2"/><path d="M8.5 7C5 7 3 12 3 16.5 3 19 4.5 20 6 20c2 0 3.5-1.5 3.5-4V9"/><path d="M15.5 7C19 7 21 12 21 16.5 21 19 19.5 20 18 20c-2 0-3.5-1.5-3.5-4V9"/></svg>
+    </div>PneumoScan&nbsp;<span style="color:var(--dim);font-weight:500">· explainable CV</span></div>
+    <div class="navlinks">
+      <a class="btn-ghost hide-sm" href="#demo">Demo</a>
+      <a class="btn-ghost hide-sm" href="#results">Results</a>
+      <a class="btn-ghost hide-sm" href="#how">How it works</a>
+      <a class="btn-ghost" href="https://github.com/razorvikram/chest-xray-pneumonia-cv" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.2-3.1-.1-.4-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.6.2 2.8.1 3.2.8.8 1.2 1.9 1.2 3.1 0 4.6-2.8 5.6-5.5 6 .4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>GitHub</a>
     </div>
+  </nav>
+
+  <header class="hero">
+    <span class="eyebrow">🫁 Computer vision · Explainable AI · runs 100% in your browser</span>
+    <h1>Pneumonia detection that <span class="grad">shows its reasoning.</span></h1>
+    <p class="lead">A fine-tuned EfficientNet-B0 reads a chest X-ray, returns a calibrated probability and
+      highlights the lung regions behind its decision. No server and no upload: the model runs on your device.</p>
+    <div class="stats" id="stats"></div>
+    <div id="status"><span class="dot"></span><span id="statusText">Loading the model (16 MB, cached after the first visit)…</span></div>
+  </header>
+
+  <div class="notice" id="demo"><span>⚠️</span><span><b>Research demo, not a medical device.</b> Trained on one public, low-resolution paediatric
+    dataset and not clinically validated. Never use it for diagnosis.</span></div>
+
+  <section class="demo">
     <div class="card">
-      <div id="status">Loading model (≈16 MB, cached after the first visit)…</div>
-      <div id="res" hidden>
-        <div class="verdict" id="verdict"></div>
-        <div>P(pneumonia) = <b id="prob"></b></div>
-        <div class="bar"><div id="probBar"></div></div>
-        <div class="kv" style="margin-top:12px">
-          <span>Screening threshold</span><b id="thr"></b>
-          <span>True label</span><b id="truth">n/a (uploaded)</b>
-          <span>Inference time</span><b id="ms"></b>
-        </div>
+      <div class="viewer"><canvas id="view" width="672" height="672"></canvas><div class="scan" id="scan"></div>
+        <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+        <span class="vtag" id="vtag">224 × 224 · grayscale</span></div>
+      <div class="controls"><span>Heatmap</span><input type="range" id="alpha" min="0" max="100" value="50"><span class="legend" title="low → high attention"></span></div>
+      <div class="label" style="margin-top:22px">Test-set X-rays (held out from training) · or drop your own</div>
+      <div class="thumbs" id="thumbs">
+        <label class="drop" id="drop"><input id="file" type="file" accept="image/*" hidden><span><b>+</b>Upload / drop</span></label>
       </div>
-      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
-      <div class="kv" id="metrics"></div>
     </div>
-  </div>
-</main>
+
+    <div class="card result" id="result">
+      <div class="placeholder"><div><div style="font-size:42px">🩻</div><div style="color:var(--ink);font-weight:600;font-size:17px">Pick an X-ray to analyse</div><div>Results appear here in milliseconds</div></div></div>
+    </div>
+  </section>
+
+  <section class="block" id="results">
+    <div class="h2">Evaluated like a screening tool</div>
+    <p class="sub">624 held-out test images (234 normal · 390 pneumonia). The test set was used exactly once.</p>
+    <div class="grid2">
+      <div class="card">
+        <div class="label">Model comparison · test set</div>
+        <table><thead><tr><th>Model</th><th>Params</th><th>AUC</th><th>Sensitivity</th><th>Specificity</th></tr></thead><tbody id="models"></tbody></table>
+        <div class="explain">Sensitivity and specificity at a screening threshold chosen on <b>validation</b> data to keep sensitivity ≥ 95%:
+          missing pneumonia costs more than a second look.</div>
+      </div>
+      <div class="card">
+        <div class="label">Confusion matrix · deployed model</div>
+        <div class="cm" id="cm"></div>
+        <div class="explain" id="calib"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:20px">
+      <div class="label">ROC curve &amp; calibration</div>
+      <div class="fig"><img src="figures/roc_calibration.png" alt="ROC curve and calibration plot" loading="lazy"></div>
+      <div class="label" style="margin-top:24px">Class activation maps on test images (last one is a model error, shown on purpose)</div>
+      <div class="fig"><img src="figures/cam_gallery.png" alt="Gallery of class activation maps" loading="lazy"></div>
+    </div>
+  </section>
+
+  <section class="block" id="how">
+    <div class="h2">How it works</div>
+    <p class="sub">From pixels to an explainable, calibrated prediction inside a static web page.</p>
+    <div class="pipe">
+      <div class="card"><div class="n">01</div><h4>Data</h4><p>PneumoniaMNIST at 224 px with official splits; mild augmentation and no flips, because the heart sits on the left.</p></div>
+      <div class="card"><div class="n">02</div><h4>Transfer learning</h4><p>ImageNet EfficientNet-B0 with its RGB stem summed into one grayscale channel; class-weighted loss, AMP on a GPU.</p></div>
+      <div class="card"><div class="n">03</div><h4>Explainability</h4><p>A GAP + linear head makes the class activation map exact; it is computed inside the network.</p></div>
+      <div class="card"><div class="n">04</div><h4>Calibration</h4><p>Temperature scaling plus a sensitivity-targeted threshold, both fitted on validation data only.</p></div>
+      <div class="card"><div class="n">05</div><h4>Edge inference</h4><p>Exported to ONNX (parity-tested against PyTorch) and run with ONNX Runtime Web in WebAssembly.</p></div>
+    </div>
+    <div class="checks">
+      <div class="check"><i>✓</i><div><b>No test-set peeking</b>Checkpoint, temperature and threshold are all chosen on validation data.</div></div>
+      <div class="check"><i>✓</i><div><b>Leakage audit</b>No test image duplicates a training image (highest correlation 0.945).</div></div>
+      <div class="check"><i>✓</i><div><b>Uncertainty reported</b>95% bootstrap confidence interval on AUC (1,000 resamples).</div></div>
+      <div class="check"><i>✓</i><div><b>Failure shown, not hidden</b>The gallery includes a false positive; limits are listed in the README.</div></div>
+    </div>
+    <div class="stack">
+      <span class="pill">PyTorch</span><span class="pill">torchvision</span><span class="pill">EfficientNet-B0</span><span class="pill">CAM</span><span class="pill">scikit-learn</span>
+      <span class="pill">MLflow</span><span class="pill">ONNX</span><span class="pill">ONNX Runtime Web</span><span class="pill">GitHub Actions</span><span class="pill">GitHub Pages</span>
+    </div>
+  </section>
+
+  <footer>
+    <span>Built by Vikram T · <a href="https://github.com/razorvikram/chest-xray-pneumonia-cv">source code</a></span>
+    <span>Data: MedMNIST v2 PneumoniaMNIST (CC BY 4.0) · Kermany et al., Cell 2018</span>
+  </footer>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const MEAN = 0.449, STD = 0.226, S = 224;
 let session, meta, current = null;
+const pct = (x, d = 1) => (100 * x).toFixed(d) + '%';
 
-function jet(v) { // 0..1 -> [r,g,b]
-  const f = c => Math.max(0, Math.min(1, 1.5 - Math.abs(4 * v - c)));
-  return [f(3) * 255, f(2) * 255, f(1) * 255];
-}
+function setStatus(kind, text) { $('status').className = kind; $('statusText').textContent = text; }
+function jet(v) { const f = c => Math.max(0, Math.min(1, 1.5 - Math.abs(4 * v - c))); return [f(3) * 255, f(2) * 255, f(1) * 255]; }
 
 function toGray224(img) {
   const c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d');
-  // centre-crop to square, then resize, like the dataset's preprocessing
-  const m = Math.min(img.width, img.height);
-  g.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+  const g = c.getContext('2d'), m = Math.min(img.width, img.height);
+  g.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);   // centre crop, like the dataset
   const d = g.getImageData(0, 0, S, S).data, gray = new Uint8ClampedArray(S * S);
   for (let i = 0; i < S * S; i++) gray[i] = Math.round(0.299 * d[4*i] + 0.587 * d[4*i+1] + 0.114 * d[4*i+2]);
   return gray;
 }
-
-function upsample(cam, h, w) { // bilinear h x w -> S x S
+function upsample(cam, h, w) {
   const out = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const fy = Math.min(h - 1, Math.max(0, (y + 0.5) * h / S - 0.5)), fx = Math.min(w - 1, Math.max(0, (x + 0.5) * w / S - 0.5));
-    const y0 = Math.floor(fy), x0 = Math.floor(fx), y1 = Math.min(h - 1, y0 + 1), x1 = Math.min(w - 1, x0 + 1);
-    const dy = fy - y0, dx = fx - x0;
-    out[y * S + x] = cam[y0*w+x0]*(1-dy)*(1-dx) + cam[y0*w+x1]*(1-dy)*dx + cam[y1*w+x0]*dy*(1-dx) + cam[y1*w+x1]*dy*dx;
+    const fy = Math.min(h - 1, Math.max(0, (y + .5) * h / S - .5)), fx = Math.min(w - 1, Math.max(0, (x + .5) * w / S - .5));
+    const y0 = Math.floor(fy), x0 = Math.floor(fx), y1 = Math.min(h - 1, y0 + 1), x1 = Math.min(w - 1, x0 + 1), dy = fy - y0, dx = fx - x0;
+    out[y*S+x] = cam[y0*w+x0]*(1-dy)*(1-dx) + cam[y0*w+x1]*(1-dy)*dx + cam[y1*w+x0]*dy*(1-dx) + cam[y1*w+x1]*dy*dx;
   }
   return out;
 }
-
 function draw() {
   if (!current) return;
-  const { gray, cam } = current, c = $('view'), g = c.getContext('2d');
-  const im = g.createImageData(S, S), show = $('showCam').checked && cam;
+  const { gray, cam } = current, c = $('view'), g = c.getContext('2d'), A = $('alpha').value / 100;
+  const im = g.createImageData(S, S);
   for (let i = 0; i < S * S; i++) {
     let r = gray[i], gg = gray[i], b = gray[i];
-    if (show) { const a = 0.45 * Math.min(1, cam[i] * 1.2), [jr, jg, jb] = jet(cam[i]); r = r*(1-a)+jr*a; gg = gg*(1-a)+jg*a; b = b*(1-a)+jb*a; }
+    if (cam && A > 0) { const a = A * Math.min(1, cam[i] * 1.15), [jr, jg, jb] = jet(cam[i]); r = r*(1-a)+jr*a; gg = gg*(1-a)+jg*a; b = b*(1-a)+jb*a; }
     im.data[4*i] = r; im.data[4*i+1] = gg; im.data[4*i+2] = b; im.data[4*i+3] = 255;
   }
   const t = document.createElement('canvas'); t.width = t.height = S; t.getContext('2d').putImageData(im, 0, 0);
-  g.imageSmoothingEnabled = true; g.drawImage(t, 0, 0, c.width, c.height);
+  g.imageSmoothingQuality = 'high'; g.drawImage(t, 0, 0, c.width, c.height);
 }
 
-async function predict(img, truth) {
+function renderResult(p, ms, truth) {
+  const thr = meta.threshold_screening, pos = p >= thr, color = pos ? 'var(--bad)' : 'var(--ok)';
+  const C = 2 * Math.PI * 62;
+  let truthHtml = '<span class="truth na">Uploaded image · no ground truth</span>';
+  if (truth) { const right = (truth === 'pneumonia') === pos;
+    truthHtml = right ? `<span class="truth ok">✓ Correct · ground truth: ${truth}</span>` : `<span class="truth no">✗ Model error · ground truth: ${truth}</span>`; }
+  // Position on a log-ish scale so the low screening threshold is visible.
+  const pos01 = v => Math.sqrt(Math.max(0, Math.min(1, v)));
+  $('result').innerHTML = `
+    <div class="label">Analysis</div>
+    <div class="gauge-row">
+      <div class="gauge"><svg width="150" height="150" viewBox="0 0 150 150">
+        <circle cx="75" cy="75" r="62" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="12"/>
+        <circle id="arc" cx="75" cy="75" r="62" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg>
+        <div class="val"><div><b>${pct(p)}</b><small>P(pneumonia)</small></div></div></div>
+      <div><div class="verdict" style="color:${color}">${pos ? 'Pneumonia suspected' : 'No pneumonia detected'}</div>
+        <div style="color:var(--muted);font-size:13.5px;margin-top:4px">${pos ? 'Above' : 'Below'} the screening threshold of ${pct(thr, 0)}</div>
+        ${truthHtml}</div>
+    </div>
+    <div class="tbar"><div class="tmark" style="left:${100 * pos01(thr)}%" data-l="threshold ${pct(thr, 0)}"></div><div class="tptr" id="ptr" style="left:0%"></div></div>
+    <div class="tscale"><span>0%</span><span>25%</span><span>100%</span></div>
+    <div class="kv">
+      <span>Inference</span><b>${ms.toFixed(0)} ms on your device (WebAssembly)</b>
+      <span>Calibration</span><b>temperature-scaled, ECE ${meta.ece_after.toFixed(3)}</b>
+      <span>Model</span><b>EfficientNet-B0 · ${(meta.params / 1e6).toFixed(1)}M params · ONNX</b>
+    </div>
+    <div class="explain">${pos ? 'The heatmap shows the regions that pushed the model towards pneumonia; on true positives these are typically the opacified lung fields.'
+      : 'With no strong pneumonia evidence the heatmap stays mostly cool; slide the heatmap control to compare with the raw X-ray.'}</div>`;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    $('arc').style.strokeDashoffset = C * (1 - p);
+    $('ptr').style.left = (100 * pos01(p)) + '%';
+  }));
+}
+
+async function predict(img, truth, tag) {
   const gray = toGray224(img);
   current = { gray, cam: null }; draw();
-  if (!session) { $('status').textContent = 'Model still loading…'; return; }
+  $('vtag').textContent = tag || 'uploaded image';
+  if (!session) { setStatus('', 'Model still loading… one moment'); while (!session) await new Promise(r => setTimeout(r, 200)); }
+  const scan = $('scan'); scan.classList.remove('go'); void scan.offsetWidth; scan.classList.add('go');
   const x = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) x[i] = (gray[i] / 255 - MEAN) / STD;
   const t0 = performance.now();
   const out = await session.run({ image: new ort.Tensor('float32', x, [1, 1, S, S]) });
-  const ms = performance.now() - t0;
-  const p = out.probs.data[1], [, h, w] = out.cam.dims;
-  current.cam = upsample(out.cam.data, h, w); draw();
-  const thr = meta.threshold_screening, pos = p >= thr;
-  $('status').hidden = true; $('res').hidden = false;
-  $('verdict').textContent = pos ? 'Pneumonia suspected' : 'No pneumonia detected';
-  $('verdict').style.color = pos ? 'var(--bad)' : 'var(--ok)';
-  $('prob').textContent = (100 * p).toFixed(1) + '%';
-  $('probBar').style.width = (100 * p) + '%';
-  $('thr').textContent = `${thr} (${meta.threshold_note})`;
-  $('truth').textContent = truth || 'n/a (uploaded image)';
-  $('ms').textContent = ms.toFixed(0) + ' ms';
+  const ms = performance.now() - t0, [, h, w] = out.cam.dims;
+  current.cam = upsample(out.cam.data, h, w);
+  setTimeout(() => { draw(); renderResult(out.probs.data[1], ms, truth); }, 380);   // let the scan sweep finish
 }
 
 function loadImage(src) { return new Promise((ok, err) => { const i = new Image(); i.onload = () => ok(i); i.onerror = err; i.src = src; }); }
 
-async function init() {
-  meta = await (await fetch('meta.json')).json();
+function fillPage() {
   const m = meta.test_at_screening_threshold;
-  $('metrics').innerHTML = `<span>Test AUC (n=624)</span><b>${meta.test_auc.toFixed(3)} (95% CI ${meta.test_auc_95ci.join('–')})</b>
-    <span>Sensitivity</span><b>${(100*m.sensitivity).toFixed(1)}%</b>
-    <span>Specificity</span><b>${(100*m.specificity).toFixed(1)}%</b>
-    <span>Model</span><b>${meta.model}, ${(meta.params/1e6).toFixed(1)}M params</b>
-    <span>Data</span><b>${meta.dataset}</b>`;
-  const box = $('thumbs');
-  meta.samples.forEach((s, k) => {
-    const b = document.createElement('button');
-    b.innerHTML = `<img src="${s.file}" alt="${s.label}"><small>${s.label}${s.note === 'misclassified' ? ' ⚠' : ''}</small>`;
-    b.title = s.note === 'misclassified' ? 'A case the model gets wrong (false positive), shown on purpose' : s.label;
-    b.onclick = async () => { box.querySelectorAll('button').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); predict(await loadImage(s.file), s.label); };
-    box.appendChild(b);
+  $('stats').innerHTML = [
+    [meta.test_auc.toFixed(3), `test AUC (95% CI ${meta.test_auc_95ci.map(v => v.toFixed(3)).join('–')})`],
+    [pct(m.sensitivity), 'sensitivity'], [pct(m.specificity), 'specificity'], ['~70 ms', 'per image, in-browser']]
+    .map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
+  const names = { efficientnet_b0: 'EfficientNet-B0', resnet18: 'ResNet-18', small_cnn: 'Small CNN (scratch)' };
+  const maxAuc = Math.max(...meta.models.map(r => r.auc)), minAuc = Math.min(...meta.models.map(r => r.auc)) - .01;
+  $('models').innerHTML = meta.models.map(r => `<tr class="${r.model === meta.model ? 'best' : ''}"><td>${names[r.model] || r.model}</td>
+    <td>${(r.params / 1e6).toFixed(1)}M</td><td>${r.auc.toFixed(3)}<span class="mbar" style="width:${(60 * (r.auc - minAuc) / (maxAuc - minAuc)).toFixed(0)}px"></span></td>
+    <td>${pct(r.sensitivity)}</td><td>${pct(r.specificity)}</td></tr>`).join('');
+  const c = meta.confusion_at_screening;
+  $('cm').innerHTML = `<span></span><span class="hd">Predicted normal</span><span class="hd">Predicted pneumonia</span>
+    <span class="hd">Actually<br>normal</span><div class="c tn"><b>${c.tn}</b>true negatives</div><div class="c fp"><b>${c.fp}</b>false alarms</div>
+    <span class="hd">Actually<br>pneumonia</span><div class="c fn"><b>${c.fn}</b>missed</div><div class="c tp"><b>${c.tp}</b>caught</div>`;
+  $('calib').innerHTML = `Only <b>${c.fn} of ${c.fn + c.tp}</b> pneumonia cases missed. Temperature scaling cut the expected calibration error from
+    <b>${meta.ece_before.toFixed(3)}</b> to <b>${meta.ece_after.toFixed(3)}</b>, so "80%" means about 80%.`;
+
+  const box = $('thumbs'), dropEl = $('drop');
+  meta.samples.forEach(s => {
+    const b = document.createElement('button'), wrong = s.note === 'misclassified';
+    b.className = 'thumb';
+    b.innerHTML = `<img src="${s.file}" alt="${s.label} chest X-ray"><span class="${wrong ? 'x' : s.label === 'normal' ? 'n' : 'p'}">${wrong ? '⚠ ' : ''}${s.label}</span>`;
+    b.title = wrong ? 'A case the model gets wrong, shown on purpose' : `Test image · ${s.label}`;
+    b.onclick = async () => { box.querySelectorAll('.thumb').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
+      predict(await loadImage(s.file), s.label, `test set · ${s.file.match(/test_(\d+)/)[1]} · ${s.label}`); };
+    box.insertBefore(b, dropEl);
   });
-  ort.env.wasm.numThreads = 1;
-  session = await ort.InferenceSession.create('model.onnx', { executionProviders: ['wasm'] });
-  $('status').textContent = 'Model ready. Pick an X-ray.';
-  box.querySelector('button').click();
 }
 
-$('showCam').onchange = draw;
-$('file').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  $('thumbs').querySelectorAll('button').forEach(x => x.classList.remove('sel'));
-  predict(await loadImage(URL.createObjectURL(f)), null);
-};
-init().catch(e => { $('status').textContent = 'Could not load the model: ' + e.message; });
+async function init() {
+  meta = await (await fetch('meta.json')).json();
+  fillPage();
+  const t0 = performance.now();
+  ort.env.wasm.numThreads = 1;
+  session = await ort.InferenceSession.create('model.onnx', { executionProviders: ['wasm'] });
+  setStatus('ok', `Model ready in ${((performance.now() - t0) / 1000).toFixed(1)} s · ONNX Runtime Web · nothing leaves your device`);
+  document.querySelector('.thumb').click();
+}
+
+$('alpha').oninput = draw;
+const drop = $('drop');
+['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) uploaded(f); });
+$('file').onchange = e => { if (e.target.files[0]) uploaded(e.target.files[0]); };
+async function uploaded(f) {
+  document.querySelectorAll('.thumb').forEach(x => x.classList.remove('sel'));
+  predict(await loadImage(URL.createObjectURL(f)), null, f.name.slice(0, 32));
+}
+init().catch(e => setStatus('bad', 'Could not load the model: ' + e.message));
 </script>
 </body>
 </html>

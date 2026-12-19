@@ -90,7 +90,19 @@ def main():
                                         for k in ("accuracy", "sensitivity", "specificity")},
         "samples": samples, "onnx_parity_max_abs_diff": max_dp,
         "dataset": "PneumoniaMNIST (MedMNIST v2, CC BY 4.0), 624 test images",
+        "confusion_at_screening": t["at_val_sensitivity_0.95"]["confusion"],
+        "ece_before": t["ece_before_temperature"], "ece_after": t["ece_after_temperature"],
+        "models": [],
     }
+    # Comparison of every trained model, for the demo page's table.
+    for m in ("efficientnet_b0", "resnet18", "small_cnn"):
+        f = Path("artifacts") / m / "results.json"
+        if f.exists():
+            r = json.loads(f.read_text()); s = r["test"]["at_val_sensitivity_0.95"]
+            meta["models"].append({"model": m, "pretrained": r["pretrained"], "params": r["params"],
+                                   "auc": r["test"]["auc"], "sensitivity": s["sensitivity"],
+                                   "specificity": s["specificity"], "ece": r["test"]["ece_after_temperature"],
+                                   "minutes": r["train_minutes"]})
     (docs / "meta.json").write_text(json.dumps(meta, indent=2))
 
     # ---- figures ----
@@ -129,9 +141,13 @@ def main():
         axes[0, j].imshow(xte[i], cmap="gray"); axes[0, j].axis("off")
         axes[0, j].set_title(f"true: {LABELS[yte[i]]}", fontsize=8)
         axes[1, j].imshow(xte[i], cmap="gray"); axes[1, j].imshow(cam, cmap="jet", alpha=0.4)
-        axes[1, j].axis("off"); axes[1, j].set_title(f"P(pneu) {p1[i]:.2f}" + (" âœ—" if kind != "correct" else ""), fontsize=8)
+        axes[1, j].axis("off"); axes[1, j].set_title(f"P(pneu) {p1[i]:.2f}" + ("  (wrong)" if kind != "correct" else ""), fontsize=8)
     fig.suptitle("Class activation maps: where the model looks for pneumonia", fontsize=10)
     fig.tight_layout(); fig.savefig(figs / "cam_gallery.png", dpi=130); plt.close(fig)
+    import shutil
+    (docs / "figures").mkdir(exist_ok=True)
+    for f in ("roc_calibration.png", "cam_gallery.png"):
+        shutil.copy(figs / f, docs / "figures" / f)
     print("exported", docs / "model.onnx", f"{(docs / 'model.onnx').stat().st_size / 1e6:.1f} MB")
 
 
