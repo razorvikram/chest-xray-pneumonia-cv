@@ -1,0 +1,14 @@
+# Install a CUDA build of torch/torchvision first for GPU training, e.g.
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+# then: pip install --no-deps medmnist && pip install -r requirements.txt
+torch>=2.2
+torchvision>=0.17
+numpy>=1.26
+scikit-learn>=1.4
+pillow>=10.0
+matplotlib>=3.8
+onnx>=1.16
+onnxruntime>=1.18
+mlflow>=2.12
+medmnist>=3.0
+pytest>=8.0

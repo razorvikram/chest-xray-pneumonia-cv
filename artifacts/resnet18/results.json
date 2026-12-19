@@ -1,0 +1,127 @@
+{
+  "model": "resnet18",
+  "pretrained": true,
+  "params": 11171266,
+  "train_minutes": 3.5,
+  "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "best_val_auc": 0.9985,
+  "temperature": 0.6173,
+  "test": {
+    "auc": 0.9917,
+    "auc_95ci": [
+      0.9843,
+      0.9974
+    ],
+    "at_0.5": {
+      "threshold": 0.5,
+      "accuracy": 0.9615384615384616,
+      "sensitivity": 0.9871794871794872,
+      "specificity": 0.9188034188034188,
+      "ppv": 0.9529702970297029,
+      "npv": 0.9772727272727273,
+      "confusion": {
+        "tn": 215,
+        "fp": 19,
+        "fn": 5,
+        "tp": 385
+      }
+    },
+    "at_val_sensitivity_0.95": {
+      "threshold": 0.885,
+      "accuracy": 0.969551282051282,
+      "sensitivity": 0.982051282051282,
+      "specificity": 0.9487179487179487,
+      "ppv": 0.9696202531645569,
+      "npv": 0.9694323144104804,
+      "confusion": {
+        "tn": 222,
+        "fp": 12,
+        "fn": 7,
+        "tp": 383
+      }
+    },
+    "at_val_youden": {
+      "threshold": 0.0884,
+      "accuracy": 0.9487179487179487,
+      "sensitivity": 0.9974358974358974,
+      "specificity": 0.8675213675213675,
+      "ppv": 0.9261904761904762,
+      "npv": 0.9950980392156863,
+      "confusion": {
+        "tn": 203,
+        "fp": 31,
+        "fn": 1,
+        "tp": 389
+      }
+    },
+    "ece_before_temperature": 0.0413,
+    "ece_after_temperature": 0.0244
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.3554,
+      "val_auc": 0.9951
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.2461,
+      "val_auc": 0.9954
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.2196,
+      "val_auc": 0.9975
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.2023,
+      "val_auc": 0.9978
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.1996,
+      "val_auc": 0.9979
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.1924,
+      "val_auc": 0.9981
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.1831,
+      "val_auc": 0.9962
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.1873,
+      "val_auc": 0.9983
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.1733,
+      "val_auc": 0.9984
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.1717,
+      "val_auc": 0.9982
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.1702,
+      "val_auc": 0.9985
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.1679,
+      "val_auc": 0.9985
+    }
+  ],
+  "n": {
+    "train": 4708,
+    "val": 524,
+    "test": 624
+  }
+}

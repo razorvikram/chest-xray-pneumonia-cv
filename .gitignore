@@ -1,0 +1,9 @@
+data/
+artifacts/*/model.pt
+mlruns/
+mlflow.db
+artifacts_train_log.txt
+__pycache__/
+.pytest_cache/
+.venv/
+.env

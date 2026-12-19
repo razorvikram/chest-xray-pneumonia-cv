@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install (CPU torch)
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          pip install numpy scikit-learn pillow onnx onnxruntime pytest
+      - name: Unit tests (models, CAM, ONNX parity, metrics)
+        run: pytest -q tests
+      - name: Shipped ONNX model runs and matches its metadata
+        run: |
+          python - <<'EOF'
+          import json, numpy as np, onnxruntime as ort
+          from PIL import Image
+          meta = json.load(open("docs/meta.json"))
+          s = ort.InferenceSession("docs/model.onnx")
+          wrong = 0
+          for smp in meta["samples"]:
+              img = np.asarray(Image.open("docs/" + smp["file"]).convert("L"), dtype=np.float32)
+              x = ((img / 255 - 0.449) / 0.226)[None, None]
+              p, cam = s.run(None, {"image": x})
+              pred = "pneumonia" if p[0, 1] >= meta["threshold_screening"] else "normal"
+              ok = (pred == smp["label"]) == (smp["note"] == "correct")
+              print(smp["file"], smp["label"], round(float(p[0, 1]), 3), pred, "OK" if ok else "MISMATCH")
+              wrong += not ok
+          assert wrong == 0
+          EOF

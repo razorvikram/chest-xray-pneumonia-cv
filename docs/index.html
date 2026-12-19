@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pneumonia detection on chest X-rays: in-browser demo</title>
+<style>
+  :root { --ink:#1b2430; --muted:#5b6675; --line:#d9dee5; --accent:#0f766e; --bg:#f6f7f9; --bad:#b42318; --ok:#1a7f37; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:960px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px; }
+  .warn { background:#fff8e6; border-color:#f0d98a; font-size:14px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width:720px) { .grid { grid-template-columns:1fr; } }
+  .thumbs { display:flex; gap:8px; flex-wrap:wrap; }
+  .thumbs button { padding:0; border:2px solid transparent; border-radius:6px; background:none; cursor:pointer; }
+  .thumbs button.sel { border-color:var(--accent); }
+  .thumbs img { width:72px; height:72px; display:block; border-radius:4px; }
+  .thumbs small { display:block; font-size:11px; color:var(--muted); text-align:center; }
+  canvas { width:100%; max-width:420px; aspect-ratio:1; border-radius:8px; background:#000; display:block; }
+  .bar { height:14px; background:#e7ebf0; border-radius:7px; overflow:hidden; margin:6px 0 4px; }
+  .bar > div { height:100%; background:var(--accent); width:0; transition:width .3s; }
+  .verdict { font-size:22px; font-weight:700; margin:4px 0; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; font-size:14px; color:var(--muted); }
+  .kv b { color:var(--ink); font-weight:600; }
+  label.toggle { font-size:14px; display:inline-flex; gap:6px; align-items:center; margin-top:8px; }
+  a { color:var(--accent); }
+  #status { color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pneumonia detection on chest X-rays</h1>
+  <p class="sub">EfficientNet-B0 fine-tuned on PneumoniaMNIST, running <b>entirely in your browser</b> with
+    ONNX Runtime Web: no server, no upload, no waiting. Heatmap = class activation map (where the model sees pneumonia).
+    Code &amp; evaluation: <a href="https://github.com/razorvikram/chest-xray-pneumonia-cv">GitHub</a>.</p>
+
+  <div class="card warn"><b>Research demo, not a medical device.</b> Trained on one public, low-resolution
+    paediatric dataset; it has not been validated clinically and must not be used for diagnosis.</div>
+
+  <div class="card">
+    <b>1. Pick a test-set X-ray</b> <span class="note" style="color:var(--muted);font-size:13px">(held out from training; true label shown) or
+    <label style="color:var(--accent);cursor:pointer;text-decoration:underline">upload your own<input id="file" type="file" accept="image/*" hidden></label></span>
+    <div class="thumbs" id="thumbs" style="margin-top:10px"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <canvas id="view" width="448" height="448"></canvas>
+      <label class="toggle"><input type="checkbox" id="showCam" checked> Show heatmap</label>
+    </div>
+    <div class="card">
+      <div id="status">Loading model (≈16 MB, cached after the first visit)…</div>
+      <div id="res" hidden>
+        <div class="verdict" id="verdict"></div>
+        <div>P(pneumonia) = <b id="prob"></b></div>
+        <div class="bar"><div id="probBar"></div></div>
+        <div class="kv" style="margin-top:12px">
+          <span>Screening threshold</span><b id="thr"></b>
+          <span>True label</span><b id="truth">n/a (uploaded)</b>
+          <span>Inference time</span><b id="ms"></b>
+        </div>
+      </div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+      <div class="kv" id="metrics"></div>
+    </div>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const MEAN = 0.449, STD = 0.226, S = 224;
+let session, meta, current = null;
+
+function jet(v) { // 0..1 -> [r,g,b]
+  const f = c => Math.max(0, Math.min(1, 1.5 - Math.abs(4 * v - c)));
+  return [f(3) * 255, f(2) * 255, f(1) * 255];
+}
+
+function toGray224(img) {
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  // centre-crop to square, then resize, like the dataset's preprocessing
+  const m = Math.min(img.width, img.height);
+  g.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+  const d = g.getImageData(0, 0, S, S).data, gray = new Uint8ClampedArray(S * S);
+  for (let i = 0; i < S * S; i++) gray[i] = Math.round(0.299 * d[4*i] + 0.587 * d[4*i+1] + 0.114 * d[4*i+2]);
+  return gray;
+}
+
+function upsample(cam, h, w) { // bilinear h x w -> S x S
+  const out = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const fy = Math.min(h - 1, Math.max(0, (y + 0.5) * h / S - 0.5)), fx = Math.min(w - 1, Math.max(0, (x + 0.5) * w / S - 0.5));
+    const y0 = Math.floor(fy), x0 = Math.floor(fx), y1 = Math.min(h - 1, y0 + 1), x1 = Math.min(w - 1, x0 + 1);
+    const dy = fy - y0, dx = fx - x0;
+    out[y * S + x] = cam[y0*w+x0]*(1-dy)*(1-dx) + cam[y0*w+x1]*(1-dy)*dx + cam[y1*w+x0]*dy*(1-dx) + cam[y1*w+x1]*dy*dx;
+  }
+  return out;
+}
+
+function draw() {
+  if (!current) return;
+  const { gray, cam } = current, c = $('view'), g = c.getContext('2d');
+  const im = g.createImageData(S, S), show = $('showCam').checked && cam;
+  for (let i = 0; i < S * S; i++) {
+    let r = gray[i], gg = gray[i], b = gray[i];
+    if (show) { const a = 0.45 * Math.min(1, cam[i] * 1.2), [jr, jg, jb] = jet(cam[i]); r = r*(1-a)+jr*a; gg = gg*(1-a)+jg*a; b = b*(1-a)+jb*a; }
+    im.data[4*i] = r; im.data[4*i+1] = gg; im.data[4*i+2] = b; im.data[4*i+3] = 255;
+  }
+  const t = document.createElement('canvas'); t.width = t.height = S; t.getContext('2d').putImageData(im, 0, 0);
+  g.imageSmoothingEnabled = true; g.drawImage(t, 0, 0, c.width, c.height);
+}
+
+async function predict(img, truth) {
+  const gray = toGray224(img);
+  current = { gray, cam: null }; draw();
+  if (!session) { $('status').textContent = 'Model still loading…'; return; }
+  const x = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) x[i] = (gray[i] / 255 - MEAN) / STD;
+  const t0 = performance.now();
+  const out = await session.run({ image: new ort.Tensor('float32', x, [1, 1, S, S]) });
+  const ms = performance.now() - t0;
+  const p = out.probs.data[1], [, h, w] = out.cam.dims;
+  current.cam = upsample(out.cam.data, h, w); draw();
+  const thr = meta.threshold_screening, pos = p >= thr;
+  $('status').hidden = true; $('res').hidden = false;
+  $('verdict').textContent = pos ? 'Pneumonia suspected' : 'No pneumonia detected';
+  $('verdict').style.color = pos ? 'var(--bad)' : 'var(--ok)';
+  $('prob').textContent = (100 * p).toFixed(1) + '%';
+  $('probBar').style.width = (100 * p) + '%';
+  $('thr').textContent = `${thr} (${meta.threshold_note})`;
+  $('truth').textContent = truth || 'n/a (uploaded image)';
+  $('ms').textContent = ms.toFixed(0) + ' ms';
+}
+
+function loadImage(src) { return new Promise((ok, err) => { const i = new Image(); i.onload = () => ok(i); i.onerror = err; i.src = src; }); }
+
+async function init() {
+  meta = await (await fetch('meta.json')).json();
+  const m = meta.test_at_screening_threshold;
+  $('metrics').innerHTML = `<span>Test AUC (n=624)</span><b>${meta.test_auc.toFixed(3)} (95% CI ${meta.test_auc_95ci.join('–')})</b>
+    <span>Sensitivity</span><b>${(100*m.sensitivity).toFixed(1)}%</b>
+    <span>Specificity</span><b>${(100*m.specificity).toFixed(1)}%</b>
+    <span>Model</span><b>${meta.model}, ${(meta.params/1e6).toFixed(1)}M params</b>
+    <span>Data</span><b>${meta.dataset}</b>`;
+  const box = $('thumbs');
+  meta.samples.forEach((s, k) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<img src="${s.file}" alt="${s.label}"><small>${s.label}${s.note === 'misclassified' ? ' ⚠' : ''}</small>`;
+    b.title = s.note === 'misclassified' ? 'A case the model gets wrong (false positive), shown on purpose' : s.label;
+    b.onclick = async () => { box.querySelectorAll('button').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); predict(await loadImage(s.file), s.label); };
+    box.appendChild(b);
+  });
+  ort.env.wasm.numThreads = 1;
+  session = await ort.InferenceSession.create('model.onnx', { executionProviders: ['wasm'] });
+  $('status').textContent = 'Model ready. Pick an X-ray.';
+  box.querySelector('button').click();
+}
+
+$('showCam').onchange = draw;
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('thumbs').querySelectorAll('button').forEach(x => x.classList.remove('sel'));
+  predict(await loadImage(URL.createObjectURL(f)), null);
+};
+init().catch(e => { $('status').textContent = 'Could not load the model: ' + e.message; });
+</script>
+</body>
+</html>

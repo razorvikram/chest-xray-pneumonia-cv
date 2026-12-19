@@ -1,0 +1,56 @@
+{
+  "model": "efficientnet_b0",
+  "params": 4009534,
+  "temperature": 0.6798,
+  "threshold_screening": 0.06,
+  "threshold_note": "chosen on validation for >=95% sensitivity",
+  "test_auc": 0.9969,
+  "test_auc_95ci": [
+    0.9944,
+    0.9988
+  ],
+  "test_at_screening_threshold": {
+    "accuracy": 0.9663461538461539,
+    "sensitivity": 0.9948717948717949,
+    "specificity": 0.9188034188034188
+  },
+  "samples": [
+    {
+      "file": "samples/test_575_normal.png",
+      "label": "normal",
+      "note": "correct"
+    },
+    {
+      "file": "samples/test_378_normal.png",
+      "label": "normal",
+      "note": "correct"
+    },
+    {
+      "file": "samples/test_412_normal.png",
+      "label": "normal",
+      "note": "correct"
+    },
+    {
+      "file": "samples/test_524_pneumonia.png",
+      "label": "pneumonia",
+      "note": "correct"
+    },
+    {
+      "file": "samples/test_155_pneumonia.png",
+      "label": "pneumonia",
+      "note": "correct"
+    },
+    {
+      "file": "samples/test_488_pneumonia.png",
+      "label": "pneumonia",
+      "note": "correct"
+    },
+    {
+      "file": "samples/test_125_normal.png",
+      "label": "normal",
+      "note": "misclassified"
+    }
+  ],
+  "onnx_parity_max_abs_diff": 1.1533498764038086e-05,
+  "dataset": "PneumoniaMNIST (MedMNIST v2, CC BY 4.0), 624 test images"
+}

@@ -1,0 +1,16 @@
+{
+  "val": {
+    "images": 524,
+    "exact_duplicates_of_train": 8,
+    "near_duplicates_corr>=0.98": 8,
+    "max_correlation": 0.999,
+    "median_best_correlation": 0.8603
+  },
+  "test": {
+    "images": 624,
+    "exact_duplicates_of_train": 0,
+    "near_duplicates_corr>=0.98": 0,
+    "max_correlation": 0.9447,
+    "median_best_correlation": 0.8645
+  }
+}
